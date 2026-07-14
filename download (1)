@@ -1,0 +1,291 @@
+import { useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { X, ShoppingBag, Plus, Minus, Check, MessageSquare, Tag, AlertCircle } from 'lucide-react';
+import { MenuItem } from '../types';
+
+interface CartItem {
+  item: MenuItem;
+  quantity: number;
+}
+
+interface CartDrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  cart: CartItem[];
+  onUpdateQuantity: (itemId: string, delta: number) => void;
+  onClearCart: () => void;
+}
+
+export default function CartDrawer({ isOpen, onClose, cart, onUpdateQuantity, onClearCart }: CartDrawerProps) {
+  const [promoCode, setPromoCode] = useState('');
+  const [isPromoApplied, setIsPromoApplied] = useState(false);
+  const [promoError, setPromoError] = useState('');
+  const [promoDiscount, setPromoDiscount] = useState(0); // decimal percentage, e.g. 0.15 for 15%
+  const [orderCompleted, setOrderCompleted] = useState(false);
+
+  const subtotal = cart.reduce((sum, current) => sum + current.item.price * current.quantity, 0);
+  const deliveryCharges = subtotal > 300 ? 0 : 40;
+  const discountAmount = subtotal * promoDiscount;
+  const gstAmount = (subtotal - discountAmount) * 0.05; // 5% GST for standard pure veg
+  const grandTotal = subtotal - discountAmount + gstAmount + deliveryCharges;
+
+  const handleApplyPromo = () => {
+    setPromoError('');
+    if (promoCode.toUpperCase() === 'LEELAGOLD') {
+      setIsPromoApplied(true);
+      setPromoDiscount(0.15); // 15% off
+    } else {
+      setPromoError('Invalid coupon code. Try LEELAGOLD');
+    }
+  };
+
+  const handleRemovePromo = () => {
+    setIsPromoApplied(false);
+    setPromoDiscount(0);
+    setPromoCode('');
+  };
+
+  const handlePlaceOrder = () => {
+    if (cart.length === 0) return;
+
+    // Construct highly legible WhatsApp message with order details
+    let message = `*🍽️ KRISHNA LEELA ONLINE ORDER * \n\n`;
+    message += `Hi, I'd like to place an order for home delivery in Bhusawal:\n`;
+    message += `-------------------------------\n`;
+    
+    cart.forEach((c) => {
+      message += `• ${c.item.name} (${c.quantity}x) - ₹${c.item.price * c.quantity}\n`;
+    });
+    
+    message += `-------------------------------\n`;
+    message += `*Subtotal:* ₹${subtotal}\n`;
+    if (isPromoApplied) {
+      message += `*Promo Discount (15%):* -₹${discountAmount.toFixed(0)}\n`;
+    }
+    message += `*GST (5%):* ₹${gstAmount.toFixed(0)}\n`;
+    message += `*Delivery Charges:* ${deliveryCharges === 0 ? 'FREE' : `₹${deliveryCharges}`}\n`;
+    message += `*Grand Total:* *₹${grandTotal.toFixed(0)}*\n\n`;
+    message += `Please confirm the preparation time and UPI payment details. Thank you!`;
+
+    const encodedText = encodeURIComponent(message);
+    const whatsappUrl = `https://wa.me/919876543210?text=${encodedText}`;
+
+    // Open WhatsApp in a new tab safely
+    window.open(whatsappUrl, '_blank', 'noreferrer');
+
+    // Display localized success states
+    setOrderCompleted(true);
+    setTimeout(() => {
+      setOrderCompleted(false);
+      onClearCart();
+      onClose();
+    }, 2500);
+  };
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <>
+          {/* Backdrop overlay */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            className="fixed inset-0 z-45 bg-black/60 backdrop-blur-sm"
+          />
+
+          {/* Tray Panel */}
+          <motion.div
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+            className="fixed top-0 right-0 bottom-0 z-45 w-full max-w-md bg-white border-l border-soft-beige shadow-2xl flex flex-col justify-between"
+          >
+            {/* Header */}
+            <div className="p-6 border-b border-soft-beige bg-[#FFF8F2]/60 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-charcoal">
+                <ShoppingBag className="w-5 h-5 text-terracotta" />
+                <div>
+                  <h3 className="font-serif text-lg font-bold">Your Order Tray</h3>
+                  <span className="text-[10px] text-gray-500 font-mono">Premium Vegetarian Delivery</span>
+                </div>
+              </div>
+              <button
+                id="close-cart-btn"
+                onClick={onClose}
+                className="p-2 rounded-full hover:bg-gray-100 text-gray-400 hover:text-charcoal transition-colors"
+                aria-label="Close Tray"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Central area */}
+            <div className="flex-grow p-6 overflow-y-auto space-y-6">
+              {orderCompleted ? (
+                <div className="text-center py-16 flex flex-col items-center">
+                  <div className="w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-500 mb-4">
+                    <Check className="w-8 h-8" />
+                  </div>
+                  <h4 className="font-serif text-xl font-bold text-charcoal">Order Handed to WhatsApp!</h4>
+                  <p className="text-xs text-gray-500 mt-2 max-w-xs mx-auto leading-relaxed">
+                    We have redirected you to our chef's WhatsApp line to confirm your delivery address and receive digital payments.
+                  </p>
+                </div>
+              ) : cart.length === 0 ? (
+                <div className="text-center py-20">
+                  <span className="text-4xl">🍽️</span>
+                  <h4 className="font-serif text-base font-bold text-gray-400 mt-4">Your Tray is Empty</h4>
+                  <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">
+                    Select mouthwatering starters, main courses, or beverages from the menu list to fill your dining experience.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {cart.map((c) => (
+                    <div
+                      key={c.item.id}
+                      className="flex items-center gap-4 p-3 rounded-2xl bg-[#F8F7F4] border border-soft-beige"
+                    >
+                      <img
+                        src={c.item.image}
+                        alt={c.item.name}
+                        className="w-14 h-14 rounded-xl object-cover shrink-0"
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="flex-grow">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <h4 className="font-sans font-bold text-xs sm:text-sm text-charcoal">{c.item.name}</h4>
+                            <span className="text-[10px] text-gray-400 block -mt-0.5">{c.item.category}</span>
+                          </div>
+                          <span className="font-mono text-xs font-bold text-terracotta">₹{c.item.price * c.quantity}</span>
+                        </div>
+
+                        {/* Portion quantity controls */}
+                        <div className="flex items-center justify-between mt-2 pt-2 border-t border-gray-200/50">
+                          <span className="text-[10px] text-gray-400">Qty portion</span>
+                          <div className="flex items-center gap-2.5">
+                            <button
+                              id={`cart-minus-${c.item.id}`}
+                              onClick={() => onUpdateQuantity(c.item.id, -1)}
+                              className="p-1 rounded-full bg-white border border-gray-200 text-gray-500 hover:text-terracotta hover:border-terracotta transition-colors active:scale-90"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="font-mono text-xs font-bold text-gray-700">{c.quantity}</span>
+                            <button
+                              id={`cart-plus-${c.item.id}`}
+                              onClick={() => onUpdateQuantity(c.item.id, 1)}
+                              className="p-1 rounded-full bg-white border border-gray-200 text-gray-500 hover:text-terracotta hover:border-terracotta transition-colors active:scale-90"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Promo input field */}
+              {cart.length > 0 && !orderCompleted && (
+                <div className="pt-4 border-t border-soft-beige">
+                  <span className="block text-[10px] font-bold uppercase tracking-widest text-gray-500 mb-2">Apply Promo Code</span>
+                  <div className="flex gap-2">
+                    <div className="relative flex-grow">
+                      <Tag className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-3.5 h-3.5" />
+                      <input
+                        type="text"
+                        disabled={isPromoApplied}
+                        value={promoCode}
+                        onChange={(e) => setPromoCode(e.target.value)}
+                        placeholder="e.g. LEELAGOLD (15% Off)"
+                        className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-gray-100 bg-[#F8F7F4] text-xs uppercase font-mono tracking-widest text-dark-slate focus:outline-none"
+                      />
+                    </div>
+                    {isPromoApplied ? (
+                      <button
+                        onClick={handleRemovePromo}
+                        className="px-3.5 py-2 rounded-xl bg-red-50 text-red-600 border border-red-200 text-xs font-semibold hover:bg-red-100 transition-colors"
+                      >
+                        Remove
+                      </button>
+                    ) : (
+                      <button
+                        onClick={handleApplyPromo}
+                        className="px-4 py-2 rounded-xl bg-[#1E1E1E] text-[#D4AF37] text-xs font-semibold hover:bg-gold hover:text-charcoal transition-all"
+                      >
+                        Apply
+                      </button>
+                    )}
+                  </div>
+                  {promoError && (
+                    <span className="text-[10px] text-red-500 mt-1.5 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      <span>{promoError}</span>
+                    </span>
+                  )}
+                  {isPromoApplied && (
+                    <span className="text-[10px] text-emerald-600 mt-1.5 flex items-center gap-1 font-semibold">
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Coupon Applied: 15% discount successfully locked!</span>
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Receipt Summary Footer */}
+            {cart.length > 0 && !orderCompleted && (
+              <div className="p-6 border-t border-soft-beige bg-[#FFF8F2]/40 space-y-4">
+                <div className="space-y-2 text-xs sm:text-sm">
+                  <div className="flex justify-between text-gray-500">
+                    <span>Subtotal:</span>
+                    <span className="font-mono">₹{subtotal}</span>
+                  </div>
+                  {isPromoApplied && (
+                    <div className="flex justify-between text-emerald-600 font-semibold">
+                      <span>15% Promo Discount:</span>
+                      <span className="font-mono">-₹{discountAmount.toFixed(0)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-gray-500">
+                    <span>GST (5%):</span>
+                    <span className="font-mono">₹{gstAmount.toFixed(0)}</span>
+                  </div>
+                  <div className="flex justify-between text-gray-500">
+                    <span>Delivery Charges:</span>
+                    <span className="font-mono">
+                      {deliveryCharges === 0 ? <span className="text-emerald-600 font-bold">FREE</span> : `₹${deliveryCharges}`}
+                    </span>
+                  </div>
+                  <div className="h-[1px] bg-gray-200/80 my-2" />
+                  <div className="flex justify-between text-charcoal font-bold text-base">
+                    <span>Grand Total:</span>
+                    <span className="font-mono text-terracotta">₹{grandTotal.toFixed(0)}</span>
+                  </div>
+                </div>
+
+                {/* Final Checkout action */}
+                <button
+                  id="checkout-wa-btn"
+                  onClick={handlePlaceOrder}
+                  className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl text-center text-xs font-semibold tracking-wider uppercase text-white bg-gradient-to-r from-terracotta to-gold hover:from-gold hover:to-terracotta transition-all shadow-xl"
+                >
+                  <MessageSquare className="w-4 h-4 text-white" />
+                  <span>Send Order via WhatsApp</span>
+                </button>
+              </div>
+            )}
+
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+}
